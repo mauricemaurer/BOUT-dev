@@ -136,6 +136,16 @@ int PhysicsModel::runPrecon(BoutReal t, BoutReal gamma, BoutReal delta) {
   return (*this.*userprecon)(t, gamma, delta);
 }
 
+bool PhysicsModel::hasPreconSetup() { return (userpreconsetup != nullptr); }
+
+int PhysicsModel::runPreconSetup(BoutReal t, BoutReal gamma, bool jok, bool& jcur) {
+  if (!userpreconsetup) {
+    jcur = false;
+    return 0;
+  }
+  return (*this.*userpreconsetup)(t, gamma, jok, jcur);
+}
+
 bool PhysicsModel::hasJacobian() { return (userjacobian != nullptr); }
 
 int PhysicsModel::runJacobian(BoutReal t) {

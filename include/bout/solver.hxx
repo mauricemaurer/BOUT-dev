@@ -595,6 +595,10 @@ protected:
   bool hasPreconditioner();
   /// Run the user preconditioner
   int runPreconditioner(BoutReal time, BoutReal gamma, BoutReal delta);
+  /// Do we have a user preconditioner setup?
+  bool hasPreconSetup();
+  /// Run the user preconditioner setup
+  int runPreconSetup(BoutReal time, BoutReal gamma, bool jok, bool& jcur);
 
   /// Do we have a user Jacobian?
   bool hasJacobian();

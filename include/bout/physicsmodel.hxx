@@ -128,11 +128,20 @@ public:
 class PhysicsModel {
 public:
   using preconfunc = int (PhysicsModel::*)(BoutReal t, BoutReal gamma, BoutReal delta);
+  /// Preconditioner setup function. \p jok is true if the solver allows
+  /// Jacobian-related data from a previous setup to be reused; \p jcur
+  /// must be set to true if Jacobian-related data were recomputed.
+  using preconsetupfunc = int (PhysicsModel::*)(BoutReal t, BoutReal gamma, bool jok,
+                                                bool& jcur);
   using jacobianfunc = int (PhysicsModel::*)(BoutReal t);
 
   template <class Model,
             typename = std::enable_if_t<std::is_base_of_v<PhysicsModel, Model>>>
   using ModelPreconFunc = int (Model::*)(BoutReal t, BoutReal gamma, BoutReal delta);
+  template <class Model,
+            typename = std::enable_if_t<std::is_base_of_v<PhysicsModel, Model>>>
+  using ModelPreconSetupFunc = int (Model::*)(BoutReal t, BoutReal gamma, bool jok,
+                                              bool& jcur);
   template <class Model,
             typename = std::enable_if_t<std::is_base_of_v<PhysicsModel, Model>>>
   using ModelJacobianFunc = int (Model::*)(BoutReal t);
@@ -211,6 +220,21 @@ public:
    *
    */
   int runPrecon(BoutReal t, BoutReal gamma, BoutReal delta);
+
+  /*!
+   * True if a preconditioner setup function has been defined
+   */
+  bool hasPreconSetup();
+
+  /*!
+   * Run the preconditioner setup. The system state should be in the
+   * evolving variables. Sets \p jcur to true if Jacobian-related data
+   * were recomputed, false if saved data were reused.
+   *
+   * Note: this is usually only called by the Solver
+   *
+   */
+  int runPreconSetup(BoutReal t, BoutReal gamma, bool jok, bool& jcur);
 
   /*!
    * True if a Jacobian function has been defined
@@ -319,6 +343,14 @@ protected:
     userprecon = static_cast<preconfunc>(preconditioner);
   }
 
+  /// Specify a preconditioner setup function. Currently only used by the
+  /// CVODE solver, and only if solver:cvode_user_psetup = true
+  void setPreconSetup(preconsetupfunc psetup) { userpreconsetup = psetup; }
+  template <class Model>
+  void setPreconSetup(ModelPreconSetupFunc<Model> psetup) {
+    userpreconsetup = static_cast<preconsetupfunc>(psetup);
+  }
+
   /// Specify a Jacobian-vector multiply function
   void setJacobian(jacobianfunc jset) { userjacobian = jset; }
   template <class Model>
@@ -399,6 +431,8 @@ private:
   bool splitop{false};
   /// Pointer to user-supplied preconditioner function
   preconfunc userprecon{nullptr};
+  /// Pointer to user-supplied preconditioner setup function
+  preconsetupfunc userpreconsetup{nullptr};
   /// Pointer to user-supplied Jacobian-vector multiply function
   jacobianfunc userjacobian{nullptr};
   /// True if model already initialised

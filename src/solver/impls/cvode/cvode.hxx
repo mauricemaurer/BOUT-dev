@@ -96,6 +96,7 @@ public:
   void rhs(BoutReal t, BoutReal* u, BoutReal* du, bool linear);
   void pre(BoutReal t, BoutReal gamma, BoutReal delta, N_Vector u, N_Vector rvec,
            N_Vector zvec);
+  int psetup(BoutReal t, N_Vector yy, bool jok, CvodeBool* jcurPtr, BoutReal gamma);
   void jac(BoutReal t, N_Vector y, N_Vector v, N_Vector Jv);
 
 private:
@@ -171,6 +172,9 @@ private:
   bool rightprec;
   bool use_jacobian;
   CvodePreconMethod precon_method;
+  /// Pass the user preconditioner setup function to CVODE
+  /// (only with precon_method user)
+  bool user_psetup;
   NVectorType nvector_type;
   BoutReal cvode_nonlinear_convergence_coef;
   BoutReal cvode_linear_convergence_coef;

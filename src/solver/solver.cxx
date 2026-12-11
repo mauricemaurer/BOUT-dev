@@ -1584,6 +1584,12 @@ int Solver::runPreconditioner(BoutReal t, BoutReal gamma, BoutReal delta) {
   return model->runPrecon(t, gamma, delta);
 }
 
+bool Solver::hasPreconSetup() { return model->hasPreconSetup(); }
+
+int Solver::runPreconSetup(BoutReal t, BoutReal gamma, bool jok, bool& jcur) {
+  return model->runPreconSetup(t, gamma, jok, jcur);
+}
+
 bool Solver::hasJacobian() { return model->hasJacobian(); }
 int Solver::runJacobian(BoutReal time) { return model->runJacobian(time); }
 

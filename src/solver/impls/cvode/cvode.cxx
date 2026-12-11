@@ -86,6 +86,9 @@ int cvode_bbd_rhs(sunindextype Nlocal, BoutReal t, N_Vector u, N_Vector du,
 int cvode_pre(BoutReal t, N_Vector yy, N_Vector yp, N_Vector rvec, N_Vector zvec,
               BoutReal gamma, BoutReal delta, int lr, void* user_data);
 
+int cvode_psetup(BoutReal t, N_Vector yy, N_Vector fy, CvodeBool jok, CvodeBool* jcurPtr,
+                 BoutReal gamma, void* user_data);
+
 int cvode_jac(N_Vector v, N_Vector Jv, BoutReal t, N_Vector y, N_Vector fy,
               void* user_data, N_Vector tmp);
 } // namespace
@@ -157,6 +160,11 @@ CvodeSolver::CvodeSolver(Options* opts)
                    "auto prefers user (if supplied), then petsc (if available), "
                    "then bbd.")
               .withDefault(CvodePreconMethod::none)),
+      user_psetup((*options)["cvode_user_psetup"]
+                      .doc("Pass the model's preconditioner setup function to CVODE, "
+                           "so that it is called when CVODE updates the preconditioner "
+                           "(only with cvode_precon_method = user)")
+                      .withDefault(false)),
       nvector_type((*options)["nvector"]
                        .doc("N_Vector backend to use: sundials, manyvector, or cuda "
                             "(CUDA + MPIPlusX)")
@@ -606,7 +614,16 @@ int CvodeSolver::init() {
 
       output_info.write("\tUsing user-supplied preconditioner\n");
 
-      if (CVodeSetPreconditioner(cvode_mem, nullptr, cvode_pre) != CVLS_SUCCESS) {
+      if (user_psetup) {
+        if (!hasPreconSetup()) {
+          throw BoutException("solver:cvode_user_psetup=true requested, but no user "
+                              "preconditioner setup function has been supplied.");
+        }
+        output_info.write("\tUsing user-supplied preconditioner setup\n");
+        if (CVodeSetPreconditioner(cvode_mem, cvode_psetup, cvode_pre) != CVLS_SUCCESS) {
+          throw BoutException("CVodeSetPreconditioner failed\n");
+        }
+      } else if (CVodeSetPreconditioner(cvode_mem, nullptr, cvode_pre) != CVLS_SUCCESS) {
         throw BoutException("CVodeSetPreconditioner failed\n");
       }
     } else if (selected_precon == CvodePreconMethod::petsc) {
@@ -957,6 +974,29 @@ void CvodeSolver::pre(BoutReal t, BoutReal gamma, BoutReal delta, N_Vector u,
 }
 
 /**************************************************************************
+ * Preconditioner setup function
+ **************************************************************************/
+
+int CvodeSolver::psetup(BoutReal t, N_Vector yy, bool jok, CvodeBool* jcurPtr,
+                        BoutReal gamma) {
+  TRACE("Running preconditioner setup: CvodeSolver::psetup({})", t);
+  const auto backend = nvector_backend();
+
+  // Load state from yy (as in pre); yy itself is not modified
+  backend.copy_state_from_vector(yy);
+
+  // If the model does not set jcur, assume that Jacobian data were
+  // recomputed unless reuse was allowed
+  bool jcur = !jok;
+  const int status = runPreconSetup(t, gamma, jok, jcur);
+
+  if (jcurPtr != nullptr) {
+    *jcurPtr = jcur ? 1 : 0;
+  }
+  return status;
+}
+
+/**************************************************************************
  * Jacobian-vector multiplication function
  **************************************************************************/
 
@@ -1027,6 +1067,14 @@ int cvode_pre(BoutReal t, N_Vector yy, N_Vector UNUSED(yp), N_Vector rvec, N_Vec
   s->pre(t, gamma, delta, yy, rvec, zvec);
 
   return 0;
+}
+
+/// Preconditioner setup function
+int cvode_psetup(BoutReal t, N_Vector yy, N_Vector UNUSED(fy), CvodeBool jok,
+                 CvodeBool* jcurPtr, BoutReal gamma, void* user_data) {
+  auto* s = static_cast<CvodeSolver*>(user_data);
+
+  return s->psetup(t, yy, jok != 0, jcurPtr, gamma);
 }
 
 /// Jacobian-vector multiplication function
