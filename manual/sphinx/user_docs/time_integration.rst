@@ -196,6 +196,25 @@ CVODE preconditioning is controlled using ``solver:cvode_precon_method``:
 - ``petsc``: Require PETSc and use PETSc coloring.
 - ``bbd``: Force the built-in BBD preconditioner.
 
+With ``cvode_precon_method = user``, a model can also register a
+preconditioner setup function in `PhysicsModel::init` with
+``setPreconSetup``. CVODE only uses it if
+``solver:cvode_user_psetup = true`` (default ``false``). The function
+has the form::
+
+    int preconSetup(BoutReal t, BoutReal gamma, bool jok, bool& jcur);
+
+CVODE calls it when it updates the preconditioner rather than at every
+linear iteration: on the first step, after convergence or error test
+failures, when :math:`\gamma` has changed by more than a threshold, and at
+least every ``cvode_lsetup_frequency`` steps. The state at which the
+preconditioner should be built is in the evolving variables. If ``jok``
+is false, Jacobian-related data must be recomputed; if it is true, data
+from an earlier call may be reused. The function sets ``jcur`` to true
+if it recomputed such data and to false otherwise. Expensive work such
+as assembling a matrix can then be done once per setup instead of in
+every call to the preconditioner function.
+
 For ``cvode_precon_method = petsc``, PETSc options for the internal KSP/PC can be
 set with the prefix ``cvode_petscpre_`` (either on the command line, or by putting
 prefixed keys into the ``[petsc]`` section). For example::

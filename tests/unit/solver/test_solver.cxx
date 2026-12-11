@@ -60,9 +60,23 @@ public:
 
   int jacobian(BoutReal time) { return static_cast<int>(time); }
 
+  // Records its arguments, and reports that Jacobian data were
+  // recomputed only if reuse was not allowed
+  int preconSetup(BoutReal time, BoutReal gamma, bool jok, bool& jcur) {
+    setup_time = time;
+    setup_gamma = gamma;
+    setup_jok = jok;
+    jcur = !jok;
+    return static_cast<int>(time + gamma);
+  }
+  BoutReal setup_time{-1.0};
+  BoutReal setup_gamma{-1.0};
+  bool setup_jok{false};
+
   // Expose some protected methods to aid testing
   using PhysicsModel::setJacobian;
   using PhysicsModel::setPrecon;
+  using PhysicsModel::setPreconSetup;
   using PhysicsModel::setSplitOperator;
 };
 
@@ -678,6 +692,59 @@ TEST_F(SolverTest, RunPreconditioner) {
   constexpr auto expected = time + gamma + delta;
 
   EXPECT_EQ(solver.runPreconditioner(time, gamma, delta), expected);
+}
+
+TEST_F(SolverTest, HavePreconSetup) {
+  Options options;
+  FakeSolver solver{&options};
+
+  NiceMock<MockPhysicsModel> model{};
+
+  solver.setModel(&model);
+
+  EXPECT_FALSE(solver.hasPreconSetup());
+
+  model.setPreconSetup(&MockPhysicsModel::preconSetup);
+
+  EXPECT_TRUE(solver.hasPreconSetup());
+}
+
+TEST_F(SolverTest, RunPreconSetup) {
+  Options options;
+  FakeSolver solver{&options};
+
+  NiceMock<MockPhysicsModel> model{};
+
+  solver.setModel(&model);
+  model.setPreconSetup(&MockPhysicsModel::preconSetup);
+
+  constexpr auto time = 1.0;
+  constexpr auto gamma = 2.0;
+  constexpr auto expected = time + gamma;
+
+  bool jcur = false;
+  EXPECT_EQ(solver.runPreconSetup(time, gamma, false, jcur), expected);
+  EXPECT_EQ(model.setup_time, time);
+  EXPECT_EQ(model.setup_gamma, gamma);
+  EXPECT_FALSE(model.setup_jok);
+  EXPECT_TRUE(jcur);
+
+  EXPECT_EQ(solver.runPreconSetup(time, gamma, true, jcur), expected);
+  EXPECT_TRUE(model.setup_jok);
+  EXPECT_FALSE(jcur);
+}
+
+TEST_F(SolverTest, RunPreconSetupWithoutFunction) {
+  Options options;
+  FakeSolver solver{&options};
+
+  NiceMock<MockPhysicsModel> model{};
+
+  solver.setModel(&model);
+
+  bool jcur = true;
+  EXPECT_EQ(solver.runPreconSetup(1.0, 2.0, false, jcur), 0);
+  EXPECT_FALSE(jcur);
 }
 
 TEST_F(SolverTest, HasJacobian) {

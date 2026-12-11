@@ -81,9 +81,11 @@ public:
   using Solver::globalIndex;
   using Solver::hasJacobian;
   using Solver::hasPreconditioner;
+  using Solver::hasPreconSetup;
   using Solver::MonitorInfo;
   using Solver::runJacobian;
   using Solver::runPreconditioner;
+  using Solver::runPreconSetup;
 };
 
 // Equality operator for tests
